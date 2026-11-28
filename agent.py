@@ -68,20 +68,39 @@ class QueryError(Exception):
 # ----------------------------------------------------------------------------
 @lru_cache(maxsize=1)
 def get_client():
-    missing = [k for k in ("MONGODB_URI", "DB_NAME") if not os.getenv(k)]
-    if missing:
-        raise RuntimeError(f"Missing {missing} in {HERE / '.env'}")
+    if not os.getenv("MONGODB_URI") or not (os.getenv("DB_NAMES") or os.getenv("DB_NAME")):
+        raise RuntimeError(f"Set MONGODB_URI and DB_NAMES (or DB_NAME) in {HERE / '.env'}")
     return MongoClient(os.environ["MONGODB_URI"], serverSelectionTimeoutMS=8000)
 
 
-def get_db():
-    return get_client()[os.environ["DB_NAME"]]
+SKIP_DATABASES = {"admin", "local", "config"}
+
+
+def configured_databases() -> list:
+    """Databases to index and query. DB_NAMES=a,b,c (comma list), or DB_NAMES=* for every non-system database.
+    Falls back to the single DB_NAME."""
+    raw = (os.getenv("DB_NAMES") or os.getenv("DB_NAME") or "").strip()
+    if raw == "*":
+        return sorted(n for n in get_client().list_database_names() if n not in SKIP_DATABASES)
+    return [x.strip() for x in raw.split(",") if x.strip()]
+
+
+def get_db(name: Optional[str] = None):
+    name = name or (configured_databases() or [None])[0]
+    if not name:
+        raise RuntimeError("No database configured: set DB_NAMES or DB_NAME in .env")
+    return get_client()[name]
 
 
 def get_collection(name: Optional[str] = None):
+    """`name` is either 'collection' (first configured database) or 'database.collection' (catalog ids)."""
     name = name or os.getenv("COLLECTION_NAME")
     if not name:
         raise RuntimeError("No collection given and COLLECTION_NAME is not set in .env")
+    if "." in name:
+        db_part, coll_part = name.split(".", 1)
+        if db_part in configured_databases():
+            return get_client()[db_part][coll_part]
     return get_db()[name]
 
 
@@ -122,16 +141,19 @@ def make_embedder(model: str = EMBED_MODEL, dims: int = EMBED_DIMS):
     return GoogleGenerativeAIEmbeddings(model=model, output_dimensionality=dims)
 
 
-def with_retries(fn, tries: int = 4, base: float = 2.0):
-    """Retry on temporary API errors (overloaded / rate limited) with exponential backoff."""
+def with_retries(fn, tries: int = 6, base: float = 2.0):
+    """Retry on temporary API errors (overloaded / rate limited). If the API says how long to wait
+    ("Please retry in 40.9s"), wait that long; otherwise use exponential backoff."""
     transient = ("503", "429", "UNAVAILABLE", "RESOURCE_EXHAUSTED", "TIMEOUT", "TIMED OUT", "DEADLINE")
     for i in range(tries):
         try:
             return fn()
         except Exception as e:
-            if i == tries - 1 or not any(m in str(e).upper() for m in transient):
+            msg = str(e)
+            if i == tries - 1 or not any(m in msg.upper() for m in transient):
                 raise
-            time.sleep(base * (2 ** i))
+            m = re.search(r"retry in ([\d.]+)s", msg, re.IGNORECASE)
+            time.sleep(float(m.group(1)) + 2 if m else base * (2 ** i))
 
 
 # ----------------------------------------------------------------------------

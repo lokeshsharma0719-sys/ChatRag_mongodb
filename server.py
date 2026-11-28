@@ -38,7 +38,8 @@ def info():
         db.client.admin.command("ping")
         cat = agent.get_catalog()
         if cat:
-            return {"ok": True, "mode": "catalog", "database": db.name, "collections": len(cat["collections"]),
+            return {"ok": True, "mode": "catalog", "database": ", ".join(cat.get("databases") or [cat.get("database", db.name)]),
+                    "collections": len(cat["collections"]),
                     "built_at": cat.get("built_at"), "models": agent._model_names()}
         coll = agent.get_collection()
         return {"ok": True, "mode": "single", "database": db.name, "collection": coll.name,

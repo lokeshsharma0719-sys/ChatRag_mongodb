@@ -4,7 +4,7 @@
 MONGODB_URI=mongodb+srv://<user>:<password>@<cluster>.mongodb.net/?retryWrites=true&w=majority
 DB_NAME=your_database
 # Only needed for single-collection mode (when there is no catalog.json):
-COLLECTION_NAME=your_collection
+DB_NAME=list_of_your_databases
 
 # Get a key at https://aistudio.google.com/apikey
 GOOGLE_API_KEY=your-gemini-key
@@ -23,4 +23,4 @@ SCHEMA_SAMPLE_SIZE=500
 # Multi-collection routing (see build_catalog.py)
 EMBEDDING_MODEL=gemini-embedding-001
 EMBEDDING_DIMS=768
-ROUTER_TOP_K=5
+ROUTER_TOP_K=10
