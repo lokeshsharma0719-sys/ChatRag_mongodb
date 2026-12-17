@@ -10,7 +10,7 @@ DB_NAME=list_of_your_databases
 GOOGLE_API_KEY=your-gemini-key
 LLM_MODEL=gemini-3.6-flash
 
-MAX_ATTEMPTS=3
+MAX_ATTEMPTS=5
 
 # If the primary model is overloaded (503), these are tried in order. Comma-separated.
 LLM_FALLBACK_MODELS=gemini-3.5-flash,gemini-2.5-flash
